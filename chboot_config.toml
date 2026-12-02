@@ -1,0 +1,78 @@
+[target]
+mcu = "CH585M"
+product_id = 0x58500001
+clock_hz = 52000000
+stack_size = "8K"
+sdk_override_path = ""
+mrs_toolchain_path = ""
+
+[partition]
+mode = "swap"
+boot_size = "32K"
+slot0_size = "200K"
+slot1_size = "200K"
+slot1_medium = "internal_flash"
+scratch_size = "8K"
+
+[security]
+# Production builds must set this to false and use dedicated keys.
+allow_dev_keys = true
+verify_mode = "ecdsa_p256"
+sign_private_key = "keys/dev_sign_ecdsa.pem"
+encrypt_mode = "ecies_p256"
+encrypt_key_source = "keys/dev_enc_ecies.pem"
+use_hw_crypto = true
+anti_rollback = true
+
+[compression]
+enable = true
+algorithm = "lzma"
+
+[reliability]
+boot_write_protect = true
+watchdog_enable = true
+watchdog_timeout_ms = 5000
+log_level = "info"
+log_uart_port = 1
+log_uart_baud = 115200
+
+[dfu_trigger]
+gpio_enable = true
+gpio_pin = "PB16"
+gpio_active_low = true
+gpio_hold_ms = 50
+wait_window_ms = 0
+auto_enter_on_invalid_app = true
+
+[transport.uart]
+enable = true
+protocol = "chboot_dfu"
+port = 1
+tx_pin = "PA9"
+rx_pin = "PA8"
+baudrate = 921600
+
+[transport.usb]
+enable = true
+controller = "usbfs"
+class = "hid"
+vid = 0x1A86
+pid = 0x5850
+product_name = "CHBoot DFU Device"
+
+[transport.ble]
+enable = false
+device_name = "CHBoot-OTA"
+adv_interval_ms = 100
+tx_power_dbm = 0
+
+[external_flash]
+spi_bus = 0
+cs_pin = "PA12"
+clk_hz = 24000000
+flash_size = "2M"
+
+[user]
+status_led_pin = "PA0"
+error_led_pin = "PA1"
+status_led_active_low = true

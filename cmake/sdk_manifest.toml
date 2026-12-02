@@ -1,0 +1,5 @@
+[sdk.ch585]
+series = "ch585"
+version = "1.2"
+archive = "C:/MounRiver/MounRiver_Studio3/resources/app/resources/win32/components/WCH/SDK/default/RISC-V/CH585/NoneOS/CH585M.zip"
+cache = "~/.chboot/sdk/ch585-1.2"

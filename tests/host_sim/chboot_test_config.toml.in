@@ -1,0 +1,54 @@
+[target]
+mcu = "CH585M"
+product_id = 0x58500001
+clock_hz = 60000000
+
+[partition]
+mode = "@mode@"
+boot_size = "32K"
+slot0_size = "24K"
+slot1_size = "@slot1_size@"
+slot1_medium = "@medium@"
+scratch_size = "@scratch_size@"
+
+[security]
+allow_dev_keys = true
+verify_mode = "ecdsa_p256"
+sign_private_key = "@sign_key@"
+encrypt_mode = "@encryption@"
+encrypt_key_source = "@enc_key@"
+use_hw_crypto = false
+anti_rollback = true
+
+[compression]
+enable = @compression@
+algorithm = "@encoder@"
+
+[reliability]
+boot_write_protect = true
+watchdog_enable = true
+watchdog_timeout_ms = 5000
+log_level = "none"
+
+[dfu_trigger]
+gpio_enable = true
+gpio_pin = "PB16"
+gpio_active_low = true
+gpio_hold_ms = 1
+wait_window_ms = 0
+auto_enter_on_invalid_app = true
+
+[transport.uart]
+enable = false
+
+[transport.usb]
+enable = false
+
+[transport.ble]
+enable = @ble_enable@
+
+[external_flash]
+spi_bus = 0
+cs_pin = "PA12"
+clk_hz = 24000000
+flash_size = "2M"

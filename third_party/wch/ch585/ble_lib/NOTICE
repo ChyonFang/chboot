@@ -1,0 +1,12 @@
+WCH CH585EVT.ZIP, package release 2026.10 (EVT/CH585_List_EN.txt)
+Archive SHA-256 f6813bdf295be560f88539943c7cddc7cc1cc103605cd8940cd9bce74459e5b9
+Files from EVT/EXAM/BLE/LIB
+Header v1.51 (2025/11/25), library CH585_BLE_LIB_V1.5.1109
+
+Copyright (c) 2023 Nanjing Qinheng Microelectronics Co., Ltd.
+Attention: This software (modified or not) and binary are used for
+microcontroller manufactured by Nanjing Qinheng Microelectronics.
+
+Modified-file notice (Apache License 2.0, Section 4(b))
+The CHBoot project modified CH58xBLE_LIB.h. The modification is confined to
+the signed-write comment at upstream lines 3667–3668.

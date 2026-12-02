@@ -1,0 +1,3 @@
+add_library(chboot_drivers STATIC spi_flash_w25qxx.c)
+target_include_directories(chboot_drivers PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(chboot_drivers PUBLIC chboot_headers)

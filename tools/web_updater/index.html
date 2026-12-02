@@ -1,0 +1,1445 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CHBoot Firmware Updater</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: #edf1f5;
+      --surface: #fff;
+      --inset: #f4f7fa;
+      --line: #d4dde7;
+      --ink: #142437;
+      --muted: #516377;
+      --accent: #1166b5;
+      --accent-soft: #e8f3ff;
+      --success: #176c51;
+      --warning: #87500b;
+      --error: #ad3434;
+      --mono: ui-monospace, Consolas, monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #0d151e;
+        --surface: #15212e;
+        --inset: #101a25;
+        --line: #304256;
+        --ink: #edf3f9;
+        --muted: #acbdce;
+        --accent: #80bdff;
+        --accent-soft: #1c3551;
+        --success: #81daba;
+        --warning: #f2bc6d;
+        --error: #ff9999;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--page); color: var(--ink); font: 0.92rem/1.5 system-ui, sans-serif; }
+    button, input, select { font: inherit; }
+    button, input, select, [tabindex] { outline-offset: 3px; }
+    :focus-visible { outline: 2px solid var(--accent); }
+    button:disabled, input:disabled, select:disabled { opacity: 0.52; }
+    h1, h2, p, dl, dd { margin: 0; }
+    h2 { font-size: 1rem; font-weight: 700; }
+
+    .shell { width: min(74rem, calc(100% - 2.5rem)); margin-inline: auto; }
+    .topbar { border-bottom: 1px solid #354658; background: #101d2b; color: #f1f6fb; }
+    .topbar .shell { display: flex; min-height: 5.25rem; align-items: center; gap: 0.9rem; }
+    .mark {
+      display: grid; flex: none; width: 2.6rem; aspect-ratio: 1; place-items: center;
+      border: 1px solid #5e819e; border-radius: 6px; background: #1c344a;
+      color: #cae7ff; font: 700 0.96rem var(--mono);
+    }
+    .brand { color: #aec1d4; font-size: 0.78rem; line-height: 1.2; }
+    h1 { font-size: clamp(1.15rem, 3vw, 1.5rem); line-height: 1.25; }
+    .link-badge { margin-left: auto; color: #bdcddd; }
+    .link-badge[data-tone="good"] { color: #8fe0bf; }
+    .link-badge[data-tone="busy"] { color: #a7d1ff; }
+    .link-badge[data-tone="bad"] { color: #ffacac; }
+    .flag, .link-badge { display: inline-flex; align-items: center; gap: 0.42rem; font-size: 0.8rem; }
+    .flag::before, .link-badge::before {
+      width: 0.45rem; height: 0.45rem; border-radius: 50%; background: currentColor; content: ""; flex: none;
+    }
+
+    .workspace { padding-block: 1.5rem 2.5rem; }
+    .columns { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 1rem; }
+    .card {
+      min-width: 0; border: 1px solid var(--line); border-radius: 9px;
+      background: var(--surface); padding: 1.15rem;
+    }
+    .wide { grid-column: 1 / -1; }
+    .context-warning { border-color: var(--warning); color: var(--warning); }
+    .context-warning p + p { margin-top: 0.35rem; }
+    .context-warning a { color: inherit; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.85rem; }
+    .flag, .hint, dt { color: var(--muted); }
+    .flag[data-tone="good"], .hint[data-tone="good"] { color: var(--success); }
+    .flag[data-tone="busy"] { color: var(--accent); }
+    .flag[data-tone="warn"], .hint[data-tone="warn"] { color: var(--warning); }
+    .flag[data-tone="bad"], .hint[data-tone="bad"] { color: var(--error); }
+    .hint { font-size: 0.82rem; }
+
+    .transport-card { padding: 0; }
+    .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+    .tab {
+      position: relative; padding: 0.72rem 1rem; border: 0; border-radius: 0;
+      background: transparent; color: var(--muted); text-align: left;
+    }
+    .tab:first-child { border-radius: 8px 0 0 0; }
+    .tab:last-child { border-radius: 0 8px 0 0; }
+    .tab + .tab { border-left: 1px solid var(--line); }
+    .tab span { display: block; }
+    .tab-name { font-weight: 700; }
+    .tab-api { font: 0.72rem var(--mono); }
+    .tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+    .tab[aria-selected="true"]::after { position: absolute; inset: auto 0 0; height: 2px; background: currentColor; content: ""; }
+    .tab:focus-visible { z-index: 1; outline-offset: -4px; }
+    .transport-settings { display: flex; flex-wrap: wrap; align-items: end; gap: 0.7rem 1rem; padding: 0.9rem 1.15rem; }
+    .transport-settings > div:not([hidden]) { display: flex; flex: 1; flex-wrap: wrap; align-items: end; gap: 0.6rem; }
+    .transport-settings .hint { flex: 1 0 100%; }
+    label.field { display: grid; gap: 0.2rem; color: var(--muted); font-size: 0.78rem; }
+    .field :is(input, select) {
+      min-width: 0; padding: 0.43rem 0.58rem; border: 1px solid var(--line); border-radius: 5px;
+      background: var(--inset); color: var(--ink); font: 0.87rem var(--mono);
+    }
+    .ble-ids { align-self: center; color: var(--muted); font: 0.82rem var(--mono); overflow-wrap: anywhere; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+    .button {
+      min-height: 2.25rem; padding: 0.37rem 0.76rem; border: 1px solid var(--line); border-radius: 5px;
+      background: var(--surface); color: var(--ink); font-weight: 650;
+    }
+    .button:hover:enabled { border-color: var(--accent); color: var(--accent); }
+    .primary { border-color: var(--accent); background: var(--accent); color: var(--surface); }
+    .primary:hover:enabled { background: var(--accent-soft); color: var(--accent); }
+    .danger { color: var(--error); }
+
+    .dropzone {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem;
+      min-height: 4.5rem; padding: 0.7rem 0.85rem; border: 1px dashed var(--line); border-radius: 6px;
+      background: var(--inset);
+    }
+    .dropzone[data-active] { border-color: var(--accent); background: var(--accent-soft); }
+    .file-name { font-weight: 650; overflow-wrap: anywhere; }
+    .file-message { margin-top: 0.5rem; overflow-wrap: anywhere; }
+    .header-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.65rem 0.55rem; margin-top: 0.95rem; }
+    dt { font-size: 0.77rem; }
+    dd { font: 0.84rem/1.45 var(--mono); overflow-wrap: anywhere; }
+    .link-info { margin-bottom: 0.75rem; min-height: 1.25rem; overflow-wrap: anywhere; }
+    .link-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem; margin-bottom: 0.8rem; }
+    .link-fields > div { padding: 0.45rem 0.6rem; border-radius: 5px; background: var(--inset); }
+    #profile-status { margin-top: 0.3rem; }
+
+    .upgrade-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.9rem; }
+    .toggle { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .toggle input { margin: 0; accent-color: var(--accent); }
+    progress { display: block; width: 100%; height: 0.5rem; appearance: none; border: 0; border-radius: 3px; background: var(--inset); accent-color: var(--accent); }
+    progress::-webkit-progress-bar { border-radius: 3px; background: var(--inset); }
+    progress::-webkit-progress-value { border-radius: 3px; background: var(--accent); }
+    progress::-moz-progress-bar { border-radius: 3px; background: var(--accent); }
+    .metrics { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); gap: 0.55rem; margin-top: 0.75rem; }
+    .metrics dd { font-size: 1rem; }
+    #percent { font: 700 1rem var(--mono); color: var(--accent); }
+    .console {
+      min-height: 9rem; max-height: 17rem; overflow: auto; margin: 0; padding: 0.8rem;
+      border-radius: 5px; background: #101d2b; color: #cfdeeb; white-space: pre-wrap;
+      overflow-wrap: anywhere; font: 0.78rem/1.6 var(--mono);
+    }
+
+    @media (max-width: 52rem) { .header-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 40rem) { .columns { grid-template-columns: 1fr; } }
+    @media (max-width: 28rem) {
+      .shell { width: calc(100% - 1rem); }
+      .card, .transport-settings { padding: 0.8rem; }
+      .transport-card { padding: 0; }
+      .tab { padding: 0.55rem; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell">
+      <span class="mark" id="brand-mark" aria-hidden="true">CH</span>
+      <div>
+        <p class="brand" id="brand-name">CHBoot</p>
+        <h1 id="app-title">Firmware Updater</h1>
+      </div>
+      <span class="link-badge" id="link-badge" role="status">Offline</span>
+    </div>
+  </header>
+
+  <main class="shell workspace columns">
+    <section class="card wide context-warning" id="context-warning" role="status" hidden>
+      <p>Browsers can block WebHID and WebSerial on <code>file://</code> URLs and insecure pages.
+        Run <code>python -m chboot_tool web</code> from <code>tools/</code> and open
+        <a href="http://127.0.0.1:8765/">http://127.0.0.1:8765/</a>.</p>
+      <p lang="zh-CN">通过 <code>file://</code> 或非安全来源打开时，浏览器可能禁用 WebHID 和 WebSerial。
+        请在 <code>tools/</code> 目录运行 <code>python -m chboot_tool web</code>，然后访问
+        <a href="http://127.0.0.1:8765/">http://127.0.0.1:8765/</a>。</p>
+    </section>
+    <section class="card wide transport-card" aria-label="Transport">
+      <div class="tabs" role="tablist" aria-label="Device transport">
+        <button class="tab" type="button" role="tab" id="tab-serial" data-kind="serial" aria-selected="true" aria-controls="settings-serial">
+          <span class="tab-name">Serial</span><span class="tab-api">WebSerial</span>
+        </button>
+        <button class="tab" type="button" role="tab" id="tab-hid" data-kind="hid" aria-selected="false" aria-controls="settings-hid" tabindex="-1">
+          <span class="tab-name">USB HID</span><span class="tab-api">WebHID</span>
+        </button>
+        <button class="tab" type="button" role="tab" id="tab-ble" data-kind="ble" aria-selected="false" aria-controls="settings-ble" tabindex="-1">
+          <span class="tab-name">BLE OTA</span><span class="tab-api">WebBluetooth</span>
+        </button>
+      </div>
+      <div class="transport-settings">
+        <div role="tabpanel" id="settings-serial" aria-labelledby="tab-serial">
+          <label class="field">Baud rate
+            <select id="baud">
+              <option value="115200">115200</option>
+              <option value="460800">460800</option>
+              <option value="921600" selected>921600</option>
+              <option value="2000000">2000000</option>
+            </select>
+          </label>
+          <label class="field">Protocol
+            <select id="protocol">
+              <option value="dfu">CHBoot DFU</option>
+              <option value="ymodem">YModem</option>
+            </select>
+          </label>
+        </div>
+        <div role="tabpanel" id="settings-hid" aria-labelledby="tab-hid" hidden>
+          <label class="field">VID (hex)<input id="vid" value="0x1A86" size="8" maxlength="6" spellcheck="false"></label>
+          <label class="field">PID (hex)<input id="pid" value="0x5850" size="8" maxlength="6" spellcheck="false"></label>
+        </div>
+        <div role="tabpanel" id="settings-ble" aria-labelledby="tab-ble" hidden>
+          <span class="ble-ids" id="ble-ids"></span>
+        </div>
+        <button class="button primary" id="connect" type="button">Connect</button>
+        <button class="button" id="disconnect" type="button" hidden>Disconnect</button>
+        <p class="hint" id="transport-status" hidden></p>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="image-title">
+      <div class="card-head">
+        <h2 id="image-title">Firmware image</h2>
+        <span class="flag" id="header-status" role="status">No file</span>
+      </div>
+      <div class="dropzone" id="dropzone">
+        <div>
+          <p class="file-name" id="file-name">Drop a .chb file</p>
+          <p class="hint" id="file-size">512-byte header</p>
+        </div>
+        <button class="button" id="choose-file" type="button">Choose file</button>
+        <input id="file" type="file" accept=".chb" hidden>
+      </div>
+      <p class="hint file-message" id="file-message" role="status" hidden></p>
+      <dl class="header-fields" aria-label="Image header">
+        <div><dt>Target MCU ID</dt><dd id="mcu">-</dd></div>
+        <div><dt>Product ID</dt><dd id="product">-</dd></div>
+        <div><dt>Version</dt><dd id="version">-</dd></div>
+        <div><dt>Security counter</dt><dd id="security-counter">-</dd></div>
+        <div><dt>Raw size</dt><dd id="raw-size">-</dd></div>
+        <div><dt>Payload size</dt><dd id="payload-size">-</dd></div>
+        <div><dt>Compression</dt><dd id="compression">-</dd></div>
+        <div><dt>Encryption</dt><dd id="encryption">-</dd></div>
+      </dl>
+    </section>
+
+    <section class="card" aria-labelledby="device-title">
+      <div class="card-head">
+        <h2 id="device-title">Device preflight</h2>
+        <button class="button" id="probe" type="button" disabled>Probe device</button>
+      </div>
+      <p class="hint link-info" id="link-info" role="status">Connect a device in bootloader mode.</p>
+      <dl class="link-fields">
+        <div><dt>Protocol check</dt><dd id="probe-status">-</dd></div>
+        <div><dt>Resume offset</dt><dd id="resume-offset">-</dd></div>
+        <div><dt>Link MTU</dt><dd id="link-mtu">-</dd></div>
+        <div><dt>Transfer window</dt><dd id="window-size">-</dd></div>
+      </dl>
+      <label class="field">Target profile
+        <select id="profile"><option value="">None</option></select>
+      </label>
+      <p class="hint" id="profile-status" role="status">Profiles use the IDs in the file header.</p>
+    </section>
+
+    <section class="card wide" aria-labelledby="progress-title">
+      <div class="card-head">
+        <h2 id="progress-title">Upgrade progress</h2>
+        <span id="percent">0%</span>
+      </div>
+      <progress id="progress" aria-labelledby="progress-title" max="100" value="0"></progress>
+      <dl class="metrics">
+        <div><dt>Transferred / total</dt><dd id="transfer-bytes">0 / 0 B</dd></div>
+        <div><dt>Throughput</dt><dd id="rate">0.0 KB/s</dd></div>
+        <div><dt>Elapsed</dt><dd id="elapsed">00:00</dd></div>
+        <div><dt id="retry-label">Window retries</dt><dd id="retries">0</dd></div>
+      </dl>
+      <div class="upgrade-controls">
+        <span class="flag" id="upgrade-status" role="status">Idle</span>
+        <div class="actions">
+          <label class="toggle"><input type="checkbox" id="auto-reboot" checked>Auto-reboot</label>
+          <button class="button" id="reboot" type="button" hidden>Reboot device</button>
+          <button class="button danger" id="abort" type="button" disabled>Abort</button>
+          <button class="button primary" id="start" type="button" disabled>Start upgrade</button>
+        </div>
+      </div>
+      <p class="hint" id="reboot-hint" hidden>YModem exits bootloader mode after the transfer.</p>
+    </section>
+
+    <section class="card wide" aria-labelledby="log-title">
+      <div class="card-head">
+        <h2 id="log-title">Diagnostic log</h2>
+        <button class="button" id="export-log" type="button">Export log</button>
+      </div>
+      <pre class="console" id="log" aria-label="Diagnostic log" tabindex="0"></pre>
+    </section>
+  </main>
+
+  <script>
+    const BRAND_CONFIG = {
+      name: "CHBoot",
+      mark: "CH",
+      title: "Firmware Updater",
+      lightAccent: "#1166b5",
+      darkAccent: "#80bdff",
+      usbVendorId: 0x1a86,
+      usbProductId: 0x5850,
+      targetProfiles: [
+        { name: "CH585M / 0x58500001", mcuId: 0x05854d00, productId: 0x58500001 }
+      ]
+    };
+
+    const CMD = { PING: 1, BEGIN: 2, DATA: 3, WIN_SYNC: 4, SYNC_OFFSET: 5, FINISH: 6, REBOOT: 7, ABORT: 8 };
+    const CMD_NAMES = Object.fromEntries(Object.entries(CMD).map(([name, code]) => [code, name]));
+    const STATUS = {
+      [-1]: "invalid parameter", [-2]: "link I/O error", [-3]: "flash error", [-4]: "image magic mismatch",
+      [-5]: "MCU mismatch", [-6]: "product mismatch", [-7]: "security counter rejected", [-8]: "invalid size",
+      [-9]: "verification failed", [-10]: "signature rejected", [-11]: "decryption failed",
+      [-12]: "decompression failed", [-13]: "receiver state conflict", [-14]: "device timeout",
+      [-15]: "receiver buffer full", [-16]: "unsupported command", [-100]: "power loss"
+    };
+    const YM = { SOH: 1, STX: 2, EOT: 4, ACK: 6, NAK: 0x15, CAN: 0x18, CRC: 0x43 };
+    const BLE = { service: 0xfe58, rx: 0xfe59, tx: 0xfe5a, maxPayload: 244, writeSize: 20 };
+    const HID = { usagePage: 0xff00, usage: 1, reportSize: 64, reportId: 0 };
+    const HEADER = { magic: 0x42484396, size: 512, version: 1, crcOffset: 0xe4 };
+    const PIECE_SIZE = 1024;
+    const WINDOW_SIZE = 4096;
+    const PIECES_PER_WINDOW = WINDOW_SIZE / PIECE_SIZE;
+    const FRAME_OVERHEAD = 8;
+    const MAX_REPLY_SIZE = 9;
+    const REPLY_TIMEOUT = 2500;
+    const FINISH_TIMEOUT = 20000;
+    const WINDOW_ATTEMPTS = 4;
+    const EMPTY = new Uint8Array(0);
+
+    function view(bytes) {
+      return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    }
+
+    function hex(value, width = 8) {
+      return `0x${value.toString(16).toUpperCase().padStart(width, "0")}`;
+    }
+
+    function crc16(bytes, state = 0xffff) {
+      for (const byte of bytes) {
+        state ^= byte << 8;
+        for (let bit = 0; bit < 8; bit++) {
+          state = ((state << 1) ^ (state & 0x8000 ? 0x1021 : 0)) & 0xffff;
+        }
+      }
+      return state;
+    }
+
+    const CRC32_TABLE = Uint32Array.from({ length: 256 }, (_, byte) => {
+      for (let bit = 0; bit < 8; bit++) byte = (byte >>> 1) ^ (byte & 1 ? 0xedb88320 : 0);
+      return byte;
+    });
+
+    function crc32Update(state, bytes) {
+      for (const byte of bytes) state = (state >>> 8) ^ CRC32_TABLE[(state ^ byte) & 0xff];
+      return state;
+    }
+
+    function crc32(bytes) {
+      return (crc32Update(0xffffffff, bytes) ^ 0xffffffff) >>> 0;
+    }
+
+    function inspectHeader(bytes, fileSize) {
+      if (bytes.length !== HEADER.size) throw new Error("The .chb header must be 512 bytes.");
+      const hdr = view(bytes);
+      if (hdr.getUint32(0, true) !== HEADER.magic) throw new Error("Invalid .chb image magic.");
+      if (hdr.getUint16(4, true) !== HEADER.size || hdr.getUint16(6, true) !== HEADER.version) {
+        throw new Error("Unsupported .chb header size or version.");
+      }
+      if (hdr.getUint32(HEADER.crcOffset, true) !== crc32(bytes.subarray(0, HEADER.crcOffset))) {
+        throw new Error("Header CRC32 mismatch.");
+      }
+      const flags = hdr.getUint32(0x1c, true);
+      const encryption = flags & 3;
+      const compression = (flags >>> 2) & 3;
+      const container = (flags & 0x80) !== 0;
+      const rawSize = hdr.getUint32(0x20, true);
+      const payloadSize = hdr.getUint32(0x24, true);
+      const tlvSize = hdr.getUint32(0x28, true);
+      if (encryption === 3 || compression === 3 || (!container && (compression || encryption || tlvSize))) {
+        throw new Error("Invalid image format flags.");
+      }
+      if (!rawSize || !payloadSize || (!compression && rawSize !== payloadSize) ||
+          (container && (tlvSize < 4 || tlvSize > 0xffff)) || fileSize > 0xffffffff ||
+          fileSize !== HEADER.size + payloadSize + tlvSize) {
+        throw new Error("The file size or header lengths are invalid.");
+      }
+      const version = `${hdr.getUint8(0x10)}.${hdr.getUint8(0x11)}.${hdr.getUint16(0x12, true)}`;
+      return {
+        mcuId: hdr.getUint32(8, true), productId: hdr.getUint32(12, true),
+        version: `${version}+${hdr.getUint32(0x14, true)}`, securityCounter: hdr.getUint32(0x18, true),
+        rawSize, payloadSize, compression: ["None", "LZ4", "LZMA"][compression],
+        encryption: ["None", "AES-128-PSK", "ECIES-P256"][encryption]
+      };
+    }
+
+    class ReplyTimeout extends Error {}
+
+    class Inbox {
+      queue = [];
+      pending = null;
+      error = null;
+
+      push(value) {
+        if (this.error) return;
+        if (this.pending) {
+          this.pending(null, value);
+        } else {
+          if (this.queue.length === 128) this.queue.shift();
+          this.queue.push(value);
+        }
+      }
+
+      close(error) {
+        this.error = error;
+        this.pending?.(error);
+      }
+
+      async take(deadline, signal) {
+        signal?.throwIfAborted();
+        const interval = deadline - performance.now();
+        if (interval <= 0) throw new ReplyTimeout();
+        if (this.queue.length) return this.queue.shift();
+        if (this.error) throw this.error;
+        return new Promise((resolve, reject) => {
+          const onAbort = () => finish(signal.reason);
+          const finish = (error, value) => {
+            clearTimeout(timer);
+            signal?.removeEventListener("abort", onAbort);
+            this.pending = null;
+            if (error) reject(error);
+            else resolve(value);
+          };
+          const timer = setTimeout(() => finish(new ReplyTimeout()), interval);
+          this.pending = finish;
+          signal?.addEventListener("abort", onAbort, { once: true });
+        });
+      }
+    }
+
+    function dfuFrame(sequence, command, payload) {
+      const frame = new Uint8Array(payload.length + FRAME_OVERHEAD);
+      const fields = view(frame);
+      frame.set([0x55, 0xaa, sequence, command]);
+      fields.setUint16(4, payload.length, true);
+      frame.set(payload, 6);
+      fields.setUint16(frame.length - 2, crc16(frame.subarray(2, -2)), true);
+      return frame;
+    }
+
+    class DfuProtocol {
+      inbox = new Inbox();
+      fragment = EMPTY;
+      sequence = 0;
+
+      constructor(write, kind) {
+        this.write = write;
+        this.paceData = kind === "hid" || kind === "ble";
+        this.syncTimeout = kind === "serial" || kind === "ble" ? FINISH_TIMEOUT : REPLY_TIMEOUT;
+      }
+
+      nextSequence() {
+        const seq = this.sequence;
+        this.sequence = (seq + 1) & 0xff;
+        return seq;
+      }
+
+      feed(bytes) {
+        const data = new Uint8Array(this.fragment.length + bytes.length);
+        data.set(this.fragment);
+        data.set(bytes, this.fragment.length);
+        const fields = view(data);
+        let pos = 0;
+        while (pos < data.length) {
+          if (data[pos] !== 0x55 || (pos + 1 < data.length && data[pos + 1] !== 0xaa)) {
+            pos++;
+            continue;
+          }
+          if (pos + 6 > data.length) break;
+          const len = fields.getUint16(pos + 4, true);
+          if (len < 1 || len > MAX_REPLY_SIZE || (data[pos + 3] & 0x80) === 0) {
+            pos++;
+            continue;
+          }
+          const crcAt = pos + 6 + len;
+          if (crcAt + 2 > data.length) break;
+          if (fields.getUint16(crcAt, true) !== crc16(data.subarray(pos + 2, crcAt))) {
+            pos++;
+            continue;
+          }
+          this.inbox.push({
+            seq: data[pos + 2], command: data[pos + 3], status: fields.getInt8(pos + 6),
+            data: data.slice(pos + 7, crcAt)
+          });
+          pos = crcAt + 2;
+        }
+        this.fragment = data.slice(pos);
+      }
+
+      async command(command, payload = EMPTY, options = {}) {
+        const { signal, dataSequences, timeout = REPLY_TIMEOUT, attempts = 3 } = options;
+        const name = CMD_NAMES[command];
+        const seq = this.nextSequence();
+        const frame = dfuFrame(seq, command, payload);
+        const expected = command === CMD.WIN_SYNC || command === CMD.SYNC_OFFSET ? 8 : 0;
+        for (let attempt = 0; attempt < attempts; attempt++) {
+          signal?.throwIfAborted();
+          await this.write(frame);
+          const deadline = performance.now() + timeout;
+          try {
+            for (;;) {
+              const reply = await this.inbox.take(deadline, signal);
+              if (reply.command === (CMD.DATA | 0x80) && dataSequences?.has(reply.seq) && reply.status) {
+                throw new Error(`DFU DATA rejected (${reply.status}, ${STATUS[reply.status] ?? "unknown status"}).`);
+              }
+              if (reply.seq !== seq || reply.command !== (command | 0x80)) continue;
+              if (reply.status) throw new Error(`DFU ${name} rejected (${reply.status}, ${STATUS[reply.status] ?? "unknown status"}).`);
+              if (reply.data.length !== expected) throw new Error(`Invalid DFU ${name} response length.`);
+              return reply.data;
+            }
+          } catch (error) {
+            if (!(error instanceof ReplyTimeout)) throw error;
+          }
+        }
+        throw new ReplyTimeout(`DFU ${name} timed out.`);
+      }
+
+      async checkpoint(signal) {
+        const data = view(await this.command(CMD.SYNC_OFFSET, EMPTY, { signal, timeout: this.syncTimeout }));
+        return { offset: data.getUint32(0, true), checksum: data.getUint32(4, true) };
+      }
+
+      async window(signal, dataSequences) {
+        const timeout = this.paceData ? FINISH_TIMEOUT : this.syncTimeout;
+        const data = view(await this.command(CMD.WIN_SYNC, EMPTY, { signal, dataSequences, timeout }));
+        return { bitmap: data.getUint32(0, true), offset: data.getUint32(4, true) };
+      }
+
+      async sendPiece(offset, index, bytes) {
+        const payload = new Uint8Array(bytes.length + 5);
+        view(payload).setUint32(0, offset, true);
+        payload[4] = index;
+        payload.set(bytes, 5);
+        const seq = this.nextSequence();
+        await this.write(dfuFrame(seq, CMD.DATA, payload));
+        return seq;
+      }
+    }
+
+    function missingPieces(base, end, count, bitmap, offset) {
+      const mask = (1 << count) - 1;
+      // A completed window retains its bitmap until the next window receives DATA.
+      if (base > 0 && offset === base && bitmap === (1 << PIECES_PER_WINDOW) - 1) return mask;
+      const missing = mask & ~bitmap;
+      const first = missing === 0 ? count : 31 - Math.clz32(missing & -missing);
+      if ((bitmap & ~mask) || offset !== Math.min(base + first * PIECE_SIZE, end)) {
+        throw new Error(`Unexpected window bitmap ${hex(bitmap)} at offset ${offset}.`);
+      }
+      return missing;
+    }
+
+    async function verifyCheckpoint(file, { offset, checksum }, signal) {
+      if (offset > file.size || (offset !== file.size && offset % PIECE_SIZE !== 0)) {
+        throw new Error(`Unsupported resume offset ${offset}. Abort the open session to start over.`);
+      }
+      let state = 0xffffffff;
+      const block = 1024 * 1024;
+      for (let pos = 0; pos < offset; pos += block) {
+        signal.throwIfAborted();
+        const bytes = new Uint8Array(await file.slice(pos, Math.min(pos + block, offset)).arrayBuffer());
+        state = crc32Update(state, bytes);
+      }
+      signal.throwIfAborted();
+      if (((state ^ 0xffffffff) >>> 0) !== checksum) {
+        throw new Error(`Image prefix CRC32 mismatch at byte ${offset}. Abort the open session to start over.`);
+      }
+    }
+
+    async function sendDfu(protocol, file, signal, events) {
+      let checkpoint = await protocol.checkpoint(signal);
+      events.offset(checkpoint.offset);
+      await verifyCheckpoint(file, checkpoint, signal);
+      if (checkpoint.offset < file.size) {
+        const size = new Uint8Array(4);
+        view(size).setUint32(0, file.size, true);
+        await protocol.command(CMD.BEGIN, size, { signal });
+        const started = await protocol.checkpoint(signal);
+        if (started.offset !== checkpoint.offset || started.checksum !== checkpoint.checksum) {
+          await verifyCheckpoint(file, started, signal);
+        }
+        checkpoint = started;
+      }
+      events.begin(checkpoint.offset);
+      if (checkpoint.offset < file.size) {
+        let reply = await protocol.window(signal);
+        if (reply.offset !== checkpoint.offset) throw new Error("Device offset changed during preflight.");
+        for (let base = checkpoint.offset - checkpoint.offset % WINDOW_SIZE; base < file.size; base += WINDOW_SIZE) {
+          signal.throwIfAborted();
+          const end = Math.min(base + WINDOW_SIZE, file.size);
+          const count = Math.ceil((end - base) / PIECE_SIZE);
+          const bytes = new Uint8Array(await file.slice(base, end).arrayBuffer());
+          let missing = missingPieces(base, end, count, reply.bitmap, reply.offset);
+          for (let round = 0; missing && round < WINDOW_ATTEMPTS; round++) {
+            if (round > 0) events.retry(`Window at ${base}, missing bitmap ${hex(missing, 2)}.`);
+            const sequences = new Set();
+            for (let index = 0; index < count; index++) {
+              if ((missing & (1 << index)) === 0) continue;
+              signal.throwIfAborted();
+              const start = index * PIECE_SIZE;
+              const seq = await protocol.sendPiece(base + start, index, bytes.subarray(start, start + PIECE_SIZE));
+              if (protocol.paceData) {
+                reply = await protocol.window(signal, new Set([seq]));
+              } else {
+                sequences.add(seq);
+              }
+            }
+            if (sequences.size) reply = await protocol.window(signal, sequences);
+            missing = missingPieces(base, end, count, reply.bitmap, reply.offset);
+            events.offset(reply.offset);
+          }
+          if (missing) throw new Error(`Window at ${base} still missing bitmap ${hex(missing, 2)}.`);
+        }
+        checkpoint = await protocol.checkpoint(signal);
+        if (checkpoint.offset !== file.size) throw new Error(`Device has accepted only ${checkpoint.offset} bytes.`);
+        await verifyCheckpoint(file, checkpoint, signal);
+      }
+      signal.throwIfAborted();
+      events.finishing();
+      await protocol.command(CMD.FINISH, EMPTY, { signal, timeout: FINISH_TIMEOUT, attempts: 2 });
+    }
+
+    function ymodemPacket(kind, number, data) {
+      const frame = new Uint8Array(data.length + 5);
+      frame.set([kind, number, number ^ 0xff]);
+      frame.set(data, 3);
+      view(frame).setUint16(frame.length - 2, crc16(data, 0), false);
+      return frame;
+    }
+
+    class YModemProtocol {
+      inbox = new Inbox();
+
+      constructor(write) {
+        this.write = write;
+      }
+
+      feed(bytes) {
+        for (const byte of bytes) {
+          if (byte === YM.ACK || byte === YM.NAK || byte === YM.CAN || byte === YM.CRC) this.inbox.push(byte);
+        }
+      }
+
+      async control(expected, deadline, signal) {
+        for (;;) {
+          const byte = await this.inbox.take(deadline, signal);
+          if (byte === YM.CAN) throw new Error("The YModem receiver cancelled the transfer.");
+          if (expected.includes(byte)) return byte;
+        }
+      }
+
+      async ready(signal) {
+        this.inbox.queue.length = 0;
+        try {
+          await this.control([YM.CRC], performance.now() + 10000, signal);
+        } catch (error) {
+          if (!(error instanceof ReplyTimeout)) throw error;
+          throw new ReplyTimeout("No CRC request from the YModem receiver.");
+        }
+      }
+
+      async exchange(bytes, label, options) {
+        const { signal, retry, onAck, allowNak = false, requireCrc = false, timeout = REPLY_TIMEOUT, attempts = 5 } = options;
+        for (let attempt = 0; attempt < attempts; attempt++) {
+          signal.throwIfAborted();
+          if (attempt) retry(`${label} retry ${attempt}.`);
+          await this.write(bytes);
+          const deadline = performance.now() + timeout;
+          try {
+            const byte = await this.control([YM.ACK, YM.NAK], deadline, signal);
+            if (byte === YM.NAK) {
+              if (allowNak) return byte;
+              continue;
+            }
+            onAck?.();
+            if (requireCrc) await this.control([YM.CRC], deadline, signal);
+            return byte;
+          } catch (error) {
+            if (!(error instanceof ReplyTimeout)) throw error;
+          }
+        }
+        throw new ReplyTimeout(`YModem ${label} acknowledgement timed out.`);
+      }
+
+      async cancel() {
+        this.inbox.queue.length = 0;
+        await this.write(Uint8Array.of(YM.CAN, YM.CAN));
+        await this.control([YM.ACK, YM.CRC], performance.now() + REPLY_TIMEOUT);
+      }
+    }
+
+    async function sendYModem(protocol, file, signal, events) {
+      const encoder = new TextEncoder();
+      const blockZero = new Uint8Array(128);
+      const size = encoder.encode(String(file.size));
+      let name = encoder.encode(file.name);
+      if (name.length + size.length + 2 > blockZero.length || name.includes(0)) name = encoder.encode("firmware.chb");
+      blockZero.set(name);
+      blockZero.set(size, name.length + 1);
+      const options = { signal, retry: events.retry };
+      await protocol.ready(signal);
+      events.begin(0);
+      await protocol.exchange(ymodemPacket(YM.SOH, 0, blockZero), "file header", { ...options, requireCrc: true });
+      const data = new Uint8Array(PIECE_SIZE);
+      for (let offset = 0, number = 1; offset < file.size; offset += PIECE_SIZE, number++) {
+        signal.throwIfAborted();
+        const bytes = new Uint8Array(await file.slice(offset, offset + PIECE_SIZE).arrayBuffer());
+        data.fill(0x1a);
+        data.set(bytes);
+        const timeout = number === 1 ? FINISH_TIMEOUT : REPLY_TIMEOUT;
+        await protocol.exchange(ymodemPacket(YM.STX, number & 0xff, data), `block ${number}`, { ...options, timeout });
+        events.offset(offset + bytes.length);
+      }
+      signal.throwIfAborted();
+      events.finishing();
+      const eot = Uint8Array.of(YM.EOT);
+      const finish = { ...options, onAck: events.committed, requireCrc: true, timeout: FINISH_TIMEOUT, attempts: 2 };
+      if (await protocol.exchange(eot, "EOT", { ...finish, allowNak: true }) === YM.NAK) {
+        await protocol.exchange(eot, "second EOT", finish);
+      }
+      await protocol.exchange(ymodemPacket(YM.SOH, 0, new Uint8Array(128)), "end header", options);
+    }
+
+    function fromDataView(data) {
+      return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    }
+
+    function delay(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    async function openSerial(baudRate, receive, lost) {
+      const port = await navigator.serial.requestPort();
+      await port.open({ baudRate, dataBits: 8, stopBits: 1, parity: "none", flowControl: "none", bufferSize: 8192 });
+      let reader;
+      let writer;
+      try {
+        reader = port.readable.getReader();
+        writer = port.writable.getWriter();
+      } catch (error) {
+        reader?.releaseLock();
+        await port.close().catch(() => {});
+        throw error;
+      }
+      let closed = false;
+      const disconnected = () => { if (!closed) lost(new Error("Serial port disconnected.")); };
+      port.addEventListener("disconnect", disconnected);
+      const reading = (async () => {
+        try {
+          while (!closed) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            receive(value);
+          }
+          disconnected();
+        } catch (error) {
+          if (!closed) lost(error);
+        } finally {
+          reader.releaseLock();
+        }
+      })();
+      return {
+        name: `Serial / ${baudRate} baud`, mtu: "512 B device RX",
+        async write(bytes) {
+          if (closed) throw new Error("Serial port is closed.");
+          await writer.write(bytes);
+          // UART writes can return before wire drain. Leave flash service time after data frames.
+          await delay(Math.ceil(bytes.length * 10000 / baudRate) + (bytes.length > 128 ? 25 : 0));
+        },
+        async close() {
+          closed = true;
+          port.removeEventListener("disconnect", disconnected);
+          await reader.cancel().catch(() => {});
+          await reading;
+          await writer.abort().catch(() => {});
+          writer.releaseLock();
+          await port.close();
+        }
+      };
+    }
+
+    async function openHid(vendorId, productId, receive, lost) {
+      const hid = navigator.hid;
+      const usbId = `${hex(vendorId, 4).slice(2)}:${hex(productId, 4).slice(2)}`;
+      const [device] = await hid.requestDevice({ filters: [
+        { vendorId, productId, usagePage: HID.usagePage, usage: HID.usage }
+      ] }).catch(error => {
+        if (error.name === "NotFoundError") return [];
+        throw error;
+      });
+      if (!device) {
+        throw new DOMException(`No USB HID device selected for ${usbId}. Enter CHBoot DFU mode, reconnect USB, and select the device.`, "NotFoundError");
+      }
+      try {
+        await device.open();
+      } catch (error) {
+        throw new Error(`Could not open USB HID ${usbId}. ${messageOf(error)}`, { cause: error });
+      }
+      const input = event => {
+        if (event.reportId === HID.reportId) receive(fromDataView(event.data));
+      };
+      const disconnected = event => {
+        if (event.device === device) lost(new Error("USB HID device disconnected."));
+      };
+      device.addEventListener("inputreport", input);
+      hid.addEventListener("disconnect", disconnected);
+      return {
+        name: device.productName || `USB HID / ${usbId}`, mtu: "64 B HID report",
+        async write(bytes) {
+          for (let offset = 0; offset < bytes.length; offset += HID.reportSize) {
+            const report = new Uint8Array(HID.reportSize);
+            report.set(bytes.subarray(offset, offset + HID.reportSize));
+            // Unnumbered reports use ID zero. Padding follows the final byte of the frame.
+            await device.sendReport(HID.reportId, report);
+          }
+        },
+        async close() {
+          device.removeEventListener("inputreport", input);
+          hid.removeEventListener("disconnect", disconnected);
+          if (device.opened) await device.close();
+        }
+      };
+    }
+
+    async function openBle(receive, lost) {
+      const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [BLE.service] }] });
+      let rx;
+      let tx;
+      const notification = event => receive(fromDataView(event.target.value));
+      const disconnected = () => lost(new Error("BLE device disconnected."));
+      device.addEventListener("gattserverdisconnected", disconnected);
+      try {
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(BLE.service);
+        rx = await service.getCharacteristic(BLE.rx);
+        tx = await service.getCharacteristic(BLE.tx);
+        tx.addEventListener("characteristicvaluechanged", notification);
+        await tx.startNotifications();
+      } catch (error) {
+        tx?.removeEventListener("characteristicvaluechanged", notification);
+        device.removeEventListener("gattserverdisconnected", disconnected);
+        if (device.gatt.connected) device.gatt.disconnect();
+        throw error;
+      }
+      return {
+        name: device.name || "BLE OTA", mtu: `${BLE.writeSize} B writes / ${BLE.maxPayload} B max`,
+        async write(bytes) {
+          // Use the default ATT payload limit and acknowledged writes to RX.
+          for (let offset = 0; offset < bytes.length; offset += BLE.writeSize) {
+            await rx.writeValueWithResponse(bytes.subarray(offset, offset + BLE.writeSize));
+          }
+        },
+        async close() {
+          tx.removeEventListener("characteristicvaluechanged", notification);
+          device.removeEventListener("gattserverdisconnected", disconnected);
+          if (device.gatt.connected) device.gatt.disconnect();
+        }
+      };
+    }
+
+    const byId = id => document.getElementById(id);
+    const tabs = [...document.querySelectorAll("[role=tab]")];
+    const insecureOrigin = !window.isSecureContext || location.protocol === "file:";
+    const api = { serial: ["serial", "requestPort", "WebSerial"], hid: ["hid", "requestDevice", "WebHID"],
+                  ble: ["bluetooth", "requestDevice", "WebBluetooth"] };
+    const formatNumber = new Intl.NumberFormat();
+    const number = value => formatNumber.format(value);
+    const bytesText = value => `${number(value)} B`;
+    const messageOf = error => error?.message || String(error);
+    const entries = [];
+    const progress = {};
+    const state = { kind: "serial", action: "", connection: null, run: null, image: null, file: null,
+                    reading: false, fileStatus: "No file", fileMessage: "", imageRevision: 0, autoReboot: true };
+
+    function log(level, message) {
+      entries.push(`${new Date().toISOString()} ${level} ${String(message).replace(/[\r\n]+/g, " ")}`);
+      const output = byId("log");
+      const follow = output.scrollHeight - output.scrollTop - output.clientHeight < 24;
+      output.append(document.createTextNode(`${entries.at(-1)}\n`));
+      if (follow) output.scrollTop = output.scrollHeight;
+    }
+
+    function exportLog() {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([entries.join("\n"), "\n"], { type: "text/plain;charset=utf-8" }));
+      link.download = `chboot-upgrade-${new Date().toISOString().replace(/[:.]/g, "-")}.log`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }
+
+    function mode() {
+      return state.kind === "serial" ? byId("protocol").value : "dfu";
+    }
+
+    function supportMessage() {
+      const [property, method, label] = api[state.kind];
+      if (insecureOrigin) return `${label} requires HTTPS or localhost.`;
+      if (typeof navigator[property]?.[method] !== "function") {
+        return `${label} is unavailable in this browser. Use desktop Chrome or Edge with device access enabled.`;
+      }
+      return "";
+    }
+
+    function active(connection) {
+      return Boolean(connection?.adapter && !connection.error && !connection.closeTask);
+    }
+
+    function fileSelectionLocked() {
+      return Boolean(state.action || (active(state.connection) && state.connection.committed));
+    }
+
+    function targetCheck() {
+      const index = byId("profile").value;
+      const profile = index === "" ? null : BRAND_CONFIG.targetProfiles[Number(index)];
+      if (!profile) return { text: "Profiles use the IDs in the file header." };
+      if (!state.image) return { text: "Choose a firmware file to check target IDs." };
+      const { mcuId, productId } = state.image;
+      if (mcuId !== profile.mcuId || productId !== profile.productId) {
+        return { text: `Profile requires MCU ${hex(profile.mcuId)} and product ${hex(profile.productId)}.`, tone: "bad" };
+      }
+      return { text: "MCU and product IDs match the selected profile.", tone: "good" };
+    }
+
+    function put(id, value, tone) {
+      const element = byId(id);
+      if (element.textContent !== value) element.textContent = value;
+      if (tone !== undefined) element.dataset.tone = tone;
+    }
+
+    function renderImage() {
+      const image = state.image;
+      put("file-name", state.file?.name ?? "Drop a .chb file");
+      put("file-size", state.file ? bytesText(state.file.size) : "512-byte header");
+      put("header-status", state.fileStatus, state.reading ? "busy" : image ? "good" : state.fileMessage ? "bad" : "");
+      put("file-message", state.fileMessage, "bad");
+      byId("file-message").hidden = !state.fileMessage;
+      put("mcu", image ? hex(image.mcuId) : "-");
+      put("product", image ? hex(image.productId) : "-");
+      put("version", image?.version ?? "-");
+      put("security-counter", image ? number(image.securityCounter) : "-");
+      put("raw-size", image ? bytesText(image.rawSize) : "-");
+      put("payload-size", image ? bytesText(image.payloadSize) : "-");
+      put("compression", image?.compression ?? "-");
+      put("encryption", image?.encryption ?? "-");
+    }
+
+    function renderProgress() {
+      const elapsed = progress.started === null ? 0 : ((progress.stopped ?? performance.now()) - progress.started) / 1000;
+      const percent = progress.total ? Math.floor(progress.done / progress.total * 1000) / 10 : 0;
+      const sent = Math.max(0, progress.done - progress.origin);
+      const rate = elapsed > 0 ? sent / elapsed / 1000 : 0;
+      const seconds = Math.floor(elapsed);
+      const time = [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, "0")).join(":");
+      byId("progress").value = percent;
+      put("percent", `${percent}%`);
+      put("transfer-bytes", `${number(progress.done)} / ${bytesText(progress.total)}`);
+      put("rate", `${rate.toFixed(1)} KB/s`);
+      put("elapsed", time);
+      put("retries", number(progress.retries));
+      put("retry-label", (progress.started === null ? mode() : progress.mode) === "ymodem" ? "Block retries" : "Window retries");
+      put("upgrade-status", progress.label, progress.tone);
+    }
+
+    function render() {
+      const connection = state.connection;
+      const connected = active(connection);
+      const locked = Boolean(state.action || (connection?.adapter && connection.closeTask));
+      const currentMode = mode();
+      const ymodem = currentMode === "ymodem";
+      const support = supportMessage();
+      const target = targetCheck();
+      for (const tab of tabs) {
+        const selected = tab.dataset.kind === state.kind;
+        tab.setAttribute("aria-selected", String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        tab.disabled = connected || locked;
+        byId(`settings-${tab.dataset.kind}`).hidden = !selected;
+      }
+      for (const id of ["baud", "protocol", "vid", "pid"]) byId(id).disabled = connected || locked;
+      byId("connect").hidden = connected;
+      byId("connect").disabled = locked || Boolean(support);
+      byId("disconnect").hidden = !connected;
+      byId("disconnect").disabled = locked;
+      put("transport-status", support, "warn");
+      byId("transport-status").hidden = insecureOrigin || !support;
+
+      let badge = "Offline";
+      let tone = "";
+      if (state.action === "connect") {
+        badge = "Opening";
+        tone = "busy";
+      } else if (connected) {
+        badge = connection.ready ? "Ready" : "Connected";
+        tone = connection.ready ? "good" : "busy";
+      } else if (connection?.error && !connection.leaving && connection.error.name !== "NotFoundError") {
+        badge = "Disconnected";
+        tone = "bad";
+      }
+      put("link-badge", badge, tone);
+      put("link-info", connection?.note || "Connect a device in bootloader mode.");
+      put("probe-status", connected ? connection.check : "-");
+      put("resume-offset", connected && !ymodem && connection.offset !== null ? bytesText(connection.offset) : "-");
+      put("link-mtu", connected ? connection.adapter.mtu : "-");
+      put("window-size", connected ? (ymodem ? "1,024 B block" : "4 x 1,024 B") : "-");
+      put("profile-status", target.text, target.tone ?? "");
+      byId("probe").disabled = !connected || locked || (ymodem && connection.committed);
+      byId("profile").disabled = locked;
+      byId("choose-file").disabled = fileSelectionLocked();
+      byId("start").disabled = !connected || !connection.ready || connection.committed || locked || !state.image || target.tone === "bad";
+      byId("abort").disabled = state.run ? !state.run.cancelable : (!connected || !connection.ready || connection.committed || ymodem || locked);
+      byId("auto-reboot").checked = ymodem || state.autoReboot;
+      byId("auto-reboot").disabled = ymodem || locked || Boolean(connected && connection.committed);
+      byId("reboot-hint").hidden = !ymodem;
+      byId("reboot").hidden = ymodem || !connected || !connection.committed;
+      byId("reboot").disabled = locked;
+      renderProgress();
+    }
+
+    function resetProgress(total = 0) {
+      Object.assign(progress, { total, done: 0, origin: 0, started: null, stopped: null,
+                               retries: 0, mode: mode(), label: "Idle", tone: "" });
+    }
+
+    function stage(label, tone) {
+      progress.label = label;
+      progress.tone = tone;
+      render();
+    }
+
+    async function chooseFile(file, selectionError = "") {
+      if (fileSelectionLocked()) return;
+      const revision = ++state.imageRevision;
+      state.file = file;
+      state.image = null;
+      state.reading = Boolean(file);
+      state.fileStatus = file ? "Reading" : "No file";
+      state.fileMessage = "";
+      resetProgress();
+      renderImage();
+      render();
+      try {
+        if (selectionError) throw new Error(selectionError);
+        if (!file) return;
+        if (!/\.chb$/i.test(file.name)) throw new Error("Choose a .chb firmware file.");
+        const header = new Uint8Array(await file.slice(0, HEADER.size).arrayBuffer());
+        if (revision !== state.imageRevision) return;
+        state.image = inspectHeader(header, file.size);
+        state.fileStatus = "Header valid";
+        resetProgress(file.size);
+        log("INFO", `Opened ${file.name} (${bytesText(file.size)}), version ${state.image.version}.`);
+      } catch (error) {
+        if (revision !== state.imageRevision) return;
+        state.fileStatus = "Invalid file";
+        state.fileMessage = messageOf(error);
+        log("ERROR", state.fileMessage);
+      } finally {
+        if (revision === state.imageRevision) {
+          state.reading = false;
+          renderImage();
+          render();
+        }
+      }
+    }
+
+    function parseUsbId(value, label) {
+      const input = value.trim();
+      if (!/^(?:0x)?[\da-f]{1,4}$/i.test(input)) throw new Error(`Enter a hexadecimal ${label} from 0000 to FFFF.`);
+      return Number.parseInt(input, 16);
+    }
+
+    function releaseAdapter(connection) {
+      if (connection.closeTask) return connection.closeTask;
+      if (!connection.adapter) return Promise.resolve();
+      const adapter = connection.adapter;
+      connection.closeTask = Promise.resolve().then(() => adapter.close()).catch(error => {
+        if (!connection.error) log("WARN", `Closing ${adapter.name}. ${messageOf(error)}`);
+      }).finally(() => {
+        connection.adapter = null;
+        connection.closeTask = null;
+        render();
+      });
+      return connection.closeTask;
+    }
+
+    function linkLost(connection, error) {
+      if (connection.error) return;
+      connection.error = error;
+      connection.protocol.inbox.close(error);
+      if (!connection.leaving) {
+        connection.note = messageOf(error);
+        log("WARN", connection.note);
+      }
+      void releaseAdapter(connection);
+      render();
+    }
+
+    async function probeConnection(connection) {
+      connection.ready = false;
+      connection.offset = null;
+      connection.check = "Checking";
+      render();
+      try {
+        if (connection.mode === "ymodem") {
+          await connection.protocol.ready();
+          connection.check = "CRC request received";
+          log("INFO", "YModem CRC request received.");
+        } else {
+          await connection.protocol.command(CMD.PING);
+          const { offset, checksum } = await connection.protocol.checkpoint();
+          connection.offset = offset;
+          connection.check = "PING / SYNC OK";
+          log("INFO", `DFU preflight OK. Resume offset ${offset}, prefix CRC32 ${hex(checksum)}.`);
+        }
+        if (active(connection)) {
+          connection.note = connection.adapter.name;
+          connection.ready = true;
+        }
+      } catch (error) {
+        connection.check = "Check failed";
+        connection.note = messageOf(error);
+        log("WARN", connection.note);
+      }
+      render();
+    }
+
+    async function connect() {
+      if (state.action || supportMessage() || active(state.connection)) return;
+      const connection = { adapter: null, protocol: null, mode: mode(), offset: null,
+                           ready: false, committed: false, check: "-", note: "" };
+      const write = bytes => {
+        if (!active(connection)) throw connection.error ?? new Error("Device is disconnected.");
+        return connection.adapter.write(bytes);
+      };
+      connection.protocol = connection.mode === "ymodem" ? new YModemProtocol(write) : new DfuProtocol(write, state.kind);
+      const receive = bytes => connection.protocol.feed(bytes);
+      const lost = error => linkLost(connection, error);
+      state.connection = connection;
+      state.action = "connect";
+      render();
+      try {
+        if (state.kind === "serial") {
+          connection.adapter = await openSerial(Number(byId("baud").value), receive, lost);
+        } else if (state.kind === "hid") {
+          const vendorId = parseUsbId(byId("vid").value, "VID");
+          const productId = parseUsbId(byId("pid").value, "PID");
+          connection.adapter = await openHid(vendorId, productId, receive, lost);
+        } else {
+          connection.adapter = await openBle(receive, lost);
+        }
+        if (connection.error) {
+          await releaseAdapter(connection);
+          return;
+        }
+        connection.note = connection.adapter.name;
+        log("INFO", `Opened ${connection.note}.`);
+        state.action = "probe";
+        await probeConnection(connection);
+      } catch (error) {
+        connection.error = error;
+        connection.note = messageOf(error);
+        log(error.name === "NotFoundError" ? "INFO" : "ERROR", connection.note);
+        await releaseAdapter(connection);
+      } finally {
+        state.action = "";
+        render();
+      }
+    }
+
+    async function disconnect() {
+      const connection = state.connection;
+      if (!active(connection) || state.action) return;
+      state.action = "disconnect";
+      render();
+      log("INFO", `Closed ${connection.adapter.name}.`);
+      await releaseAdapter(connection);
+      state.connection = null;
+      state.action = "";
+      render();
+    }
+
+    async function probe() {
+      const connection = state.connection;
+      if (!active(connection) || state.action) return;
+      state.action = "probe";
+      try {
+        await probeConnection(connection);
+      } finally {
+        state.action = "";
+        render();
+      }
+    }
+
+    async function cancelOnDevice(connection) {
+      if (connection.mode === "ymodem") {
+        await connection.protocol.cancel();
+      } else {
+        await connection.protocol.command(CMD.ABORT, EMPTY, { attempts: 2 });
+        connection.offset = 0;
+      }
+      log("INFO", "Device acknowledged cancellation.");
+    }
+
+    async function abort() {
+      if (state.run?.cancelable) {
+        state.run.cancelable = false;
+        state.run.controller.abort();
+        stage("Aborting", "busy");
+        return;
+      }
+      const connection = state.connection;
+      if (state.action || !active(connection) || connection.mode !== "dfu" || !connection.ready || connection.committed) return;
+      state.action = "abort";
+      stage("Aborting", "busy");
+      try {
+        await cancelOnDevice(connection);
+        resetProgress(state.image ? state.file.size : 0);
+        stage("Aborted", "warn");
+      } catch (error) {
+        stage("Abort unconfirmed", "warn");
+        log("WARN", messageOf(error));
+      } finally {
+        state.action = "";
+        render();
+      }
+    }
+
+    async function rebootDfu(connection) {
+      connection.leaving = true;
+      stage("Rebooting", "busy");
+      try {
+        await connection.protocol.command(CMD.REBOOT, EMPTY, { attempts: 1 });
+        log("INFO", "Device acknowledged reboot.");
+        connection.note = "Device acknowledged reboot.";
+        await releaseAdapter(connection);
+        stage("Image committed", "good");
+      } catch (error) {
+        connection.leaving = false;
+        connection.note = "Reboot acknowledgement unavailable.";
+        stage("Image committed / reboot unconfirmed", "warn");
+        log("WARN", messageOf(error));
+      }
+    }
+
+    async function reboot() {
+      const connection = state.connection;
+      if (state.action || !active(connection) || !connection.committed || connection.mode !== "dfu") return;
+      state.action = "reboot";
+      try {
+        await rebootDfu(connection);
+      } finally {
+        state.action = "";
+        render();
+      }
+    }
+
+    async function start() {
+      const connection = state.connection;
+      if (state.action || !active(connection) || !connection.ready || connection.committed || !state.image || targetCheck().tone === "bad") return;
+      const file = state.file;
+      const run = { controller: new AbortController(), cancelable: true, finalizing: false };
+      const signal = run.controller.signal;
+      const ymodem = connection.mode === "ymodem";
+      let sending = false;
+      state.run = run;
+      state.action = "upgrade";
+      resetProgress(file.size);
+      progress.started = performance.now();
+      stage(ymodem ? "Waiting for receiver" : "Checking resume offset", "busy");
+      log("INFO", `Starting ${ymodem ? "YModem" : "CHBoot DFU"} with ${file.name}.`);
+      const events = {
+        begin(offset) {
+          sending = true;
+          progress.origin = offset;
+          events.offset(offset);
+          if (offset) log("INFO", `Verified resume offset ${offset}.`);
+          stage("Transferring", "busy");
+        },
+        offset(offset) {
+          if (!ymodem) connection.offset = offset;
+          if (sending) progress.done = offset;
+          render();
+        },
+        retry(message) {
+          progress.retries++;
+          renderProgress();
+          log("WARN", message);
+        },
+        finishing() {
+          run.cancelable = false;
+          run.finalizing = true;
+          stage("Device verification", "busy");
+        },
+        committed() {
+          if (connection.committed) return;
+          connection.committed = true;
+          connection.leaving = ymodem;
+          log("INFO", "Device confirmed image commit.");
+        }
+      };
+      const refreshMetrics = setInterval(renderProgress, 250);
+      try {
+        if (ymodem) {
+          await sendYModem(connection.protocol, file, signal, events);
+          connection.note = "YModem transfer complete.";
+          log("INFO", connection.note);
+          await releaseAdapter(connection);
+        } else {
+          await sendDfu(connection.protocol, file, signal, events);
+          events.committed();
+          if (state.autoReboot) {
+            await rebootDfu(connection);
+          } else {
+            stage("Image committed / reboot pending", "good");
+          }
+        }
+        if (ymodem) stage("Image committed", "good");
+      } catch (error) {
+        if (signal.aborted) {
+          try {
+            await cancelOnDevice(connection);
+            stage("Aborted", "warn");
+          } catch (cancelError) {
+            stage("Abort unconfirmed", "warn");
+            log("WARN", messageOf(cancelError));
+          }
+        } else if (connection.committed) {
+          stage("Image committed / closing handshake unconfirmed", "warn");
+          log("WARN", messageOf(error));
+          await releaseAdapter(connection);
+        } else {
+          stage(run.finalizing ? "Image commit unconfirmed" : "Upgrade stopped", "bad");
+          log("ERROR", messageOf(error));
+          if (ymodem && sending && !run.finalizing && active(connection) && error instanceof ReplyTimeout) {
+            try { await cancelOnDevice(connection); } catch (cancelError) { log("WARN", messageOf(cancelError)); }
+          }
+        }
+      } finally {
+        clearInterval(refreshMetrics);
+        progress.stopped = performance.now();
+        state.run = null;
+        state.action = "";
+        render();
+      }
+    }
+
+    function selectTransport(kind) {
+      if (kind === state.kind || state.action || active(state.connection)) return;
+      state.connection = null;
+      state.kind = kind;
+      render();
+    }
+
+    put("brand-mark", BRAND_CONFIG.mark);
+    put("brand-name", BRAND_CONFIG.name);
+    put("app-title", BRAND_CONFIG.title);
+    document.title = `${BRAND_CONFIG.name} ${BRAND_CONFIG.title}`;
+    byId("context-warning").hidden = !insecureOrigin;
+    const darkTheme = matchMedia("(prefers-color-scheme: dark)");
+    const setAccent = () => document.documentElement.style.setProperty("--accent", darkTheme.matches ? BRAND_CONFIG.darkAccent : BRAND_CONFIG.lightAccent);
+    darkTheme.addEventListener("change", setAccent);
+    setAccent();
+    put("ble-ids", `Service ${hex(BLE.service, 4)} / RX ${hex(BLE.rx, 4)} / TX ${hex(BLE.tx, 4)}`);
+    byId("vid").value = hex(BRAND_CONFIG.usbVendorId, 4);
+    byId("pid").value = hex(BRAND_CONFIG.usbProductId, 4);
+    BRAND_CONFIG.targetProfiles.forEach((profile, index) => {
+      const option = document.createElement("option");
+      option.value = String(index);
+      option.textContent = profile.name;
+      byId("profile").append(option);
+    });
+
+    for (const [index, tab] of tabs.entries()) {
+      tab.addEventListener("click", () => selectTransport(tab.dataset.kind));
+      tab.addEventListener("keydown", event => {
+        const navigation = { ArrowLeft: (index + tabs.length - 1) % tabs.length, ArrowRight: (index + 1) % tabs.length,
+                             Home: 0, End: tabs.length - 1 };
+        const next = navigation[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        selectTransport(tabs[next].dataset.kind);
+        tabs[next].focus();
+      });
+    }
+
+    byId("connect").addEventListener("click", connect);
+    byId("disconnect").addEventListener("click", disconnect);
+    byId("probe").addEventListener("click", probe);
+    byId("profile").addEventListener("change", render);
+    byId("protocol").addEventListener("change", render);
+    byId("start").addEventListener("click", start);
+    byId("abort").addEventListener("click", abort);
+    byId("reboot").addEventListener("click", reboot);
+    byId("auto-reboot").addEventListener("change", event => { state.autoReboot = event.target.checked; });
+    byId("export-log").addEventListener("click", exportLog);
+
+    const fileInput = byId("file");
+    const dropzone = byId("dropzone");
+    byId("choose-file").addEventListener("click", () => { fileInput.value = ""; fileInput.click(); });
+    fileInput.addEventListener("change", () => { if (fileInput.files[0]) void chooseFile(fileInput.files[0]); });
+    document.addEventListener("dragover", event => {
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      const accepts = !fileSelectionLocked() && dropzone.contains(event.target);
+      event.dataTransfer.dropEffect = accepts ? "copy" : "none";
+      dropzone.toggleAttribute("data-active", accepts);
+    });
+    document.addEventListener("drop", event => {
+      dropzone.removeAttribute("data-active");
+      const files = event.dataTransfer?.files;
+      if (!files?.length) return;
+      event.preventDefault();
+      if (fileSelectionLocked() || !dropzone.contains(event.target)) return;
+      if (files.length === 1) void chooseFile(files[0]);
+      else void chooseFile(null, "Drop one .chb firmware file.");
+    });
+    dropzone.addEventListener("dragleave", event => {
+      if (!dropzone.contains(event.relatedTarget)) dropzone.removeAttribute("data-active");
+    });
+
+    resetProgress();
+    render();
+  </script>
+</body>
+</html>

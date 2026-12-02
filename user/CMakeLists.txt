@@ -1,0 +1,11 @@
+file(GLOB user_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.c")
+add_library(chboot_user STATIC ${user_sources})
+target_include_directories(chboot_user PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(chboot_user PUBLIC chboot_headers)
+
+if(CHBOOT_PLATFORM STREQUAL "wch" AND CHBOOT_TARGET_MCU_NAME MATCHES "^CH58[45]")
+    set_target_properties(chboot_user PROPERTIES C_EXTENSIONS ON)
+    target_compile_definitions(chboot_user PRIVATE CHBOOT_PLATFORM_WCH)
+    target_include_directories(chboot_user PRIVATE "${CMAKE_SOURCE_DIR}/ports/wch/common")
+    target_link_libraries(chboot_user PRIVATE chboot_ch585_sdk)
+endif()
