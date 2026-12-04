@@ -11,7 +11,7 @@ CHBoot 是面向沁恒（WCH）RISC-V MCU 的 Bootloader 与固件升级 SDK。
 - **主机工具**　Python CLI 与 WebHID、WebSerial、Web Bluetooth 升级页。
 - **流式解压**　LZ4 / LZMA 边收边解边写。
 
-## 支持芯片（Supported MCUs）
+## 支持芯片
 
 下表列出当前支持的型号、可分区的 CodeFlash 容量和 SRAM 容量。通信外设按芯片规格列出。
 
